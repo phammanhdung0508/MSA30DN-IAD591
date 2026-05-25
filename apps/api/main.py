@@ -1,6 +1,6 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query, Path
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import List
 from mqtt_client import mqtt_client
 from database import (
@@ -35,10 +35,15 @@ allowed_origins = [
     for origin in os.getenv("CORS_ALLOWED_ORIGINS", "*").split(",")
     if origin.strip()
 ]
+# Security: allow_credentials MUST be False if wildcard origin is used.
+allow_credentials = os.getenv("CORS_ALLOW_CREDENTIALS", "true").lower() == "true"
+if "*" in allowed_origins:
+    allow_credentials = False
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
-    allow_credentials=True,
+    allow_credentials=allow_credentials,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -103,13 +108,13 @@ def _is_valid_schedule_grid(grid: List[List[bool]]) -> bool:
     return True
 
 class ChatSessionCreate(BaseModel):
-    session_id: str | None = None
-    source: str | None = None
+    session_id: str | None = Field(None, max_length=100)
+    source: str | None = Field(None, max_length=50)
 
 class ChatMessageRequest(BaseModel):
-    session_id: str | None = None
-    text: str
-    source: str | None = None
+    session_id: str | None = Field(None, max_length=100)
+    text: str = Field(..., max_length=2000)
+    source: str | None = Field(None, max_length=50)
 
 @app.on_event("startup")
 async def startup_event():
@@ -130,7 +135,10 @@ def create_chat_session_endpoint(data: ChatSessionCreate):
     return {"session_id": session_id}
 
 @app.get("/chat/session/{session_id}")
-def get_chat_session_history(session_id: str, limit: int = 200):
+def get_chat_session_history(
+    session_id: str = Path(..., max_length=100),
+    limit: int = Query(200, ge=1, le=1000)
+):
     messages = get_chat_history(session_id, limit=limit)
     return {"session_id": session_id, "messages": messages}
 
