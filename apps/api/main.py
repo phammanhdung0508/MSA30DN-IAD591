@@ -35,10 +35,16 @@ allowed_origins = [
     for origin in os.getenv("CORS_ALLOWED_ORIGINS", "*").split(",")
     if origin.strip()
 ]
+# If wildcard is allowed, we MUST NOT allow credentials for security
+allow_credentials = (
+    "*" not in allowed_origins and
+    os.getenv("CORS_ALLOW_CREDENTIALS", "true").lower() == "true"
+)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
-    allow_credentials=True,
+    allow_credentials=allow_credentials,
     allow_methods=["*"],
     allow_headers=["*"],
 )
